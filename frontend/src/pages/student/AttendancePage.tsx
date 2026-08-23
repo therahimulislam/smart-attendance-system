@@ -379,21 +379,25 @@ function SessionPreviewStep({
         </div>
       )}
 
+      {!livenessVerifiedId && (
+        <p className="text-center text-purple-400/70 text-xs flex items-center justify-center gap-1">
+          👁 Please complete the blink verification above to submit
+        </p>
+      )}
+
       <Button
-        className="w-full h-12 bg-white text-slate-900 hover:bg-white/90 font-semibold"
+        className="w-full h-12 bg-white text-slate-900 hover:bg-white/90 font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
         onClick={() => submitMutation.mutate()}
-        disabled={submitMutation.isPending || gpsState === "fetching"}
+        disabled={submitMutation.isPending || gpsState === "fetching" || !livenessVerifiedId}
       >
         {submitMutation.isPending ? (
           <><Loader2 className="animate-spin" size={16} /> Submitting…</>
+        ) : !livenessVerifiedId ? (
+          <><CheckCircle2 size={16} /> Waiting for blink verification…</>
         ) : (
           <><CheckCircle2 size={16} /> Submit Attendance</>
         )}
       </Button>
-
-      <p className="text-center text-slate-600 text-xs">
-        Location and face sharing are optional but recommended for verification.
-      </p>
     </div>
   );
 }

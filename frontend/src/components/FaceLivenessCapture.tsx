@@ -126,7 +126,7 @@ export default function FaceLivenessCapture({ sessionCode, onVerified }: Props) 
     if (requestRef.current) cancelAnimationFrame(requestRef.current);
   }, []);
 
-  const submitFrames = useCallback(async (challengeId: string, blobs: Blob[]) => {
+  const submitFrames = useCallback(async (challengeId: string, blobs: Blob[], faceBlob?: Blob) => {
     setState("analyzing");
     const form = new FormData();
     form.append("challenge_id", challengeId);
@@ -139,7 +139,9 @@ export default function FaceLivenessCapture({ sessionCode, onVerified }: Props) 
         headers: { "Content-Type": "multipart/form-data" },
       });
       setState("passed");
-      const faceFile = new File([blobs[blobs.length - 1]], "live_face.jpg", { type: "image/jpeg" });
+      // Use dedicated face blob if provided, otherwise use last liveness frame
+      const bestFaceBlob = faceBlob ?? blobs[blobs.length - 1];
+      const faceFile = new File([bestFaceBlob], "live_face.jpg", { type: "image/jpeg" });
       onVerified(challengeId, faceFile);
     } catch (err: any) {
       const data = err?.response?.data;
@@ -218,12 +220,31 @@ export default function FaceLivenessCapture({ sessionCode, onVerified }: Props) 
           if (ear < EAR_THRESHOLD) {
             isBlinkingRef.current = true;
           } else if (isBlinkingRef.current && ear > EAR_THRESHOLD) {
-            // Blink complete!
+            // Blink complete — eyes are now OPEN again
             isBlinkingRef.current = false;
             if (framesRef.current.length >= 3 && resolvedChallengeId) {
               blinkSubmitted = true;
-              stopWebcam();
-              submitFrames(resolvedChallengeId, [...framesRef.current]);
+              // Wait 300ms so eyes are fully open, then capture a clean face frame
+              setTimeout(() => {
+                if (videoRef.current && canvasRef.current) {
+                  const faceCtx = canvasRef.current.getContext("2d")!;
+                  faceCtx.drawImage(videoRef.current, 0, 0, 320, 240);
+                  canvasRef.current.toBlob((faceBlob) => {
+                    const blinkFrames = [...framesRef.current];
+                    stopWebcam();
+                    if (faceBlob) {
+                      // Use clean post-blink frame as the face image
+                      const allFrames = [...blinkFrames, faceBlob];
+                      submitFrames(resolvedChallengeId, allFrames, faceBlob);
+                    } else {
+                      submitFrames(resolvedChallengeId, blinkFrames, blinkFrames[blinkFrames.length - 1]);
+                    }
+                  }, "image/jpeg", 0.95); // Higher quality for face recognition
+                } else {
+                  stopWebcam();
+                  submitFrames(resolvedChallengeId, [...framesRef.current], framesRef.current[framesRef.current.length - 1]);
+                }
+              }, 300);
               return;
             }
           }

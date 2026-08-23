@@ -101,8 +101,10 @@ class AttendanceSessionViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(faculty=faculty)
             except Exception:
                 return qs.none()
-        # Students see sessions for their section
-        elif getattr(user, "role", None) == "STUDENT":
+        # Students see sessions for their section EXCEPT when submitting attendance —
+        # the submit action validates section membership itself, and filtering here
+        # causes 404 when the student's section FK is null or mismatched.
+        elif getattr(user, "role", None) == "STUDENT" and self.action != "submit":
             try:
                 student = user.student_profile
                 qs = qs.filter(section=student.section)
