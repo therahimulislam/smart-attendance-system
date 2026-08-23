@@ -179,17 +179,36 @@ class AttendanceSessionViewSet(viewsets.ModelViewSet):
         """
         POST /api/v1/attendance/sessions/{id}/mark/
         Manual attendance override by faculty/admin.
-        Body: { student: <uuid>, status: PRESENT|ABSENT|LATE|EXCUSED }
+        Body: { student: <roll_number_or_uuid>, status: PRESENT|ABSENT|LATE|EXCUSED }
+        `student` accepts either the student's roll number (e.g. CSE-2021-001) or their UUID.
         """
         session = self.get_object()
         ser = ManualMarkSerializer(data=request.data)
         if not ser.is_valid():
             return error_response(errors=ser.errors)
-        try:
-            student = Student.objects.get(id=ser.validated_data["student"])
-        except Student.DoesNotExist:
-            return error_response(message="Student not found.", code="NOT_FOUND",
-                                  status_code=status.HTTP_404_NOT_FOUND)
+
+        student_identifier = ser.validated_data["student"].strip()
+
+        # Try lookup by roll number (student_id) first, then by UUID
+        student = None
+        student = Student.objects.filter(student_id__iexact=student_identifier).first()
+
+        if not student:
+            # Try UUID lookup
+            try:
+                import uuid as _uuid
+                _uuid.UUID(student_identifier)  # validate it looks like a UUID
+                student = Student.objects.filter(id=student_identifier).first()
+            except (ValueError, AttributeError):
+                pass
+
+        if not student:
+            return error_response(
+                message=f"Student not found with roll number or ID '{student_identifier}'. "
+                        "Please check the roll number and try again.",
+                code="NOT_FOUND",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
 
         record, created = AttendanceRecord.objects.update_or_create(
             session=session,

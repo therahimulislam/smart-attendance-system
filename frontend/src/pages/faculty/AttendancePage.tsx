@@ -92,21 +92,28 @@ function ManualMarkModal({
   record?: AttendanceRecord;
   onSaved: () => void;
 }) {
-  const [studentId, setStudentId] = useState(record?.student ?? "");
+  const [studentId, setStudentId] = useState(record?.student_id ?? "");
+  const [markError, setMarkError] = useState("");
   const { register, handleSubmit, watch, setValue, formState: { isSubmitting } } = useForm<z.infer<typeof markSchema>>({
     resolver: zodResolver(markSchema),
     defaultValues: { status: (record?.status as "PRESENT" | "ABSENT" | "LATE" | "EXCUSED") ?? "PRESENT", rejection_reason: "" },
   });
 
   const onSubmit = async (data: z.infer<typeof markSchema>) => {
-    await attendanceApi.manualMark(
-      session.id,
-      studentId,
-      data.status as AttendanceStatus,
-      data.rejection_reason,
-    );
-    onSaved();
-    onClose();
+    setMarkError("");
+    try {
+      await attendanceApi.manualMark(
+        session.id,
+        studentId.trim(),
+        data.status as AttendanceStatus,
+        data.rejection_reason,
+      );
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message ?? "Failed to mark attendance.";
+      setMarkError(msg);
+    }
   };
 
   return (
@@ -117,13 +124,15 @@ function ManualMarkModal({
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">
-            <Label className="text-slate-300 text-sm">Student UUID</Label>
+            <Label className="text-slate-300 text-sm">Student Roll Number</Label>
             <Input
               value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              placeholder="Student ID…"
+              onChange={(e) => { setStudentId(e.target.value); setMarkError(""); }}
+              placeholder="e.g. CSE-2021-001"
               className="bg-white/5 border-white/10 text-white h-10 font-mono text-sm"
+              autoFocus
             />
+            <p className="text-slate-600 text-xs">Enter the student's roll number exactly as registered</p>
           </div>
           <div className="space-y-1.5">
             <Label className="text-slate-300 text-sm">Status</Label>
@@ -149,13 +158,21 @@ function ManualMarkModal({
               />
             </div>
           )}
+
+          {markError && (
+            <div className="flex items-start gap-2 text-red-400 text-xs bg-red-950/30 border border-red-800/40 rounded-lg px-3 py-2">
+              <AlertCircle size={13} className="shrink-0 mt-0.5" />
+              <span>{markError}</span>
+            </div>
+          )}
+
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" size="sm"
               className="border-white/10 text-slate-300 hover:bg-white/5" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" size="sm"
-              className="bg-white text-slate-900 hover:bg-white/90" disabled={isSubmitting}>
+              className="bg-white text-slate-900 hover:bg-white/90" disabled={isSubmitting || !studentId.trim()}>
               {isSubmitting && <Loader2 className="animate-spin" size={14} />}
               Mark Attendance
             </Button>

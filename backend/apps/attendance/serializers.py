@@ -34,8 +34,10 @@ class AttendanceRecordSerializer(serializers.ModelSerializer):
 
 
 class ManualMarkSerializer(serializers.Serializer):
-    """Used by faculty to manually mark a student's attendance."""
-    student = serializers.UUIDField()
+    """Used by faculty to manually mark a student's attendance.
+    `student` can be either the student's UUID or their roll number (student_id).
+    """
+    student = serializers.CharField()  # Accept string: UUID or roll number
     status = serializers.ChoiceField(choices=["PRESENT", "ABSENT", "LATE", "EXCUSED"])
     rejection_reason = serializers.CharField(required=False, allow_blank=True)
 
